@@ -1,6 +1,6 @@
 # SPSC queue demos
 
-Five small programs. Each one fills a single-producer single-consumer queue, checks FIFO order, moves one `std::unique_ptr<int>` across the queue, then sends 100000 integers from one thread to another.
+`site/index.html` is the static page for the same five runs. Five small programs. Each one fills a single-producer single-consumer queue, checks FIFO order, moves one `std::unique_ptr<int>` across the queue, then sends 100000 integers from one thread to another.
 
 | Demo | Source | What is compiled |
 | --- | --- | --- |
