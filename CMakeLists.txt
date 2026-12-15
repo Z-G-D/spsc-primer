@@ -36,10 +36,18 @@ target_include_directories(demo_folly SYSTEM PRIVATE
                            third_party/folly/include)
 target_compile_definitions(demo_folly PRIVATE FOLLY_NO_CONFIG)
 
-# Optional. Point this at a Boost tree whose boost/lockfree/spsc_queue.hpp
-# is reachable as ${SPSC_BOOST_INCLUDE}/boost/lockfree/spsc_queue.hpp.
-set(SPSC_BOOST_INCLUDE "" CACHE PATH "Boost include directory")
-if(SPSC_BOOST_INCLUDE)
-  spsc_demo(demo_boost)
-  target_include_directories(demo_boost SYSTEM PRIVATE ${SPSC_BOOST_INCLUDE})
-endif()
+# Boost 1.89 header-only. third_party/boost/include holds the headers opened
+# by spsc_queue, plus a short predef.h stand-in. No system Boost is required.
+spsc_demo(demo_boost)
+target_include_directories(demo_boost SYSTEM PRIVATE third_party/boost/include)
+
+add_executable(bench src/bench.cpp)
+target_compile_options(bench PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(bench PRIVATE Threads::Threads)
+target_include_directories(bench SYSTEM PRIVATE
+                           third_party/rigtorp/include
+                           third_party/readerwriterqueue
+                           third_party/atomic_queue/include
+                           third_party/folly/include
+                           third_party/boost/include)
+target_compile_definitions(bench PRIVATE FOLLY_NO_CONFIG)

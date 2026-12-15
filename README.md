@@ -8,9 +8,11 @@
 | `demo_readerwriterqueue` | [cameron314/readerwriterqueue](https://github.com/cameron314/readerwriterqueue) `07abad57` | `readerwriterqueue.h`, `atomicops.h` |
 | `demo_atomic_queue` | [max0x7ba/atomic_queue](https://github.com/max0x7ba/atomic_queue) tag `v1.9.4` | `third_party/atomic_queue/include` |
 | `demo_folly` | [facebook/folly](https://github.com/facebook/folly) `81866b07` | the headers pulled in by `ProducerConsumerQueue.h`, with `FOLLY_NO_CONFIG` |
-| `demo_boost` | Boost.Lockfree `spsc_queue` | not vendored; pass an include directory |
+| `demo_boost` | Boost.Lockfree 1.89 `spsc_queue` | 380 Boost headers under `third_party/boost/include`, plus a short `predef.h` |
 
 `demo_folly` does not build or link the folly library. `FOLLY_NO_CONFIG` skips the generated `folly/folly-config.h`. The queue calls used here are inline in those headers.
+
+Boost is header-only. `spsc_queue.hpp` pulls in Parameter, MPL, Mp11, Preprocessor, and Config. The copy in `third_party/boost/include` is the set the compiler opens while building `demo_boost`, 380 headers from Boost 1.89. `boost/predef.h` in that tree is a short stand-in: `prefix.hpp` only uses it to pick a cache-line size, and the upstream header includes 140 platform probes. The Boost Software License is `third_party/boost/LICENSE_1_0.txt`. The calls are inline, and the include path is `third_party/boost/include`.
 
 ## Build and run
 
@@ -18,17 +20,7 @@
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++
 cmake --build build -j
 ctest --test-dir build --output-on-failure
+./build/bench
 ```
 
-Boost is included only when you point CMake at a Boost include tree:
-
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-  -DSPSC_BOOST_INCLUDE=/path/to/boost
-cmake --build build -j
-./build/demo_boost
-```
-
-The directory must contain `boost/lockfree/spsc_queue.hpp`.
-
-Each program prints one line and returns 0 when the checks pass.
+Each demo prints one line and returns 0 when the checks pass. `bench` is not a test. It pins a producer and a consumer, moves 20 million `int`s through a queue of about 4096 slots, repeats that 9 times, and prints the median time per item and the resulting millions of items per second.

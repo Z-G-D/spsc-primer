@@ -142,7 +142,7 @@
           </tr>
           <tr>
             <td>boost::lockfree::spsc_queue</td>
-            <td>Boost 1.89 头文件</td>
+            <td>1.89，仓库内 381 个头</td>
             <td>capacity&lt;1024&gt;</td>
             <td>1024</td>
             <td><code>push</code> 返回 false</td>
@@ -151,6 +151,74 @@
       </table>
     </div>
     <p class="note"><code>atomic_queue</code> 会把容量向上取到 2 的幂，并再抬到一条 cache line 对齐的下限，所以 1024 变成 4096。<code>ReaderWriterQueue</code> 在请求超过 1023 之后会拆成多块 512。尾块写满时，消费者还没离开正在读的那一块，<code>try_enqueue</code> 不会回头用它。demo 用 1023，让它留在单块里。</p>
+
+    <h2>吞吐</h2>
+    <p>一个线程只写，另一个线程只读，两边都钉在固定的核上。每次搬 2000 万个 <code>int</code>，队列大约 4096 个槽，重复 9 次，表里是中位数。<code>M/s</code> 是每秒多少百万个元素。这是一台 4 核 Xeon 虚拟机上的 Release 构建（g++ 13）。rigtorp 和 Boost 的单次样本会从大约 4 纳秒晃到 20 纳秒，所以换一次运行，中位数会变。</p>
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>实现</th>
+            <th>调用</th>
+            <th>容量</th>
+            <th>中位数</th>
+            <th>最快–最慢</th>
+            <th>吞吐</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>atomic_queue nil</td>
+            <td><code>push</code> / <code>pop</code></td>
+            <td>4096</td>
+            <td>3.61 ns</td>
+            <td>3.33–3.74</td>
+            <td>277 M/s</td>
+          </tr>
+          <tr>
+            <td>rigtorp</td>
+            <td><code>try_push</code></td>
+            <td>4096</td>
+            <td>7.28 ns</td>
+            <td>3.82–14.21</td>
+            <td>138 M/s</td>
+          </tr>
+          <tr>
+            <td>Boost spsc_queue</td>
+            <td><code>push</code> / <code>pop</code></td>
+            <td>4096</td>
+            <td>8.00 ns</td>
+            <td>7.42–20.82</td>
+            <td>125 M/s</td>
+          </tr>
+          <tr>
+            <td>folly</td>
+            <td><code>write</code> / <code>read</code></td>
+            <td>4096</td>
+            <td>13.56 ns</td>
+            <td>12.38–16.31</td>
+            <td>74 M/s</td>
+          </tr>
+          <tr>
+            <td>ReaderWriterQueue</td>
+            <td><code>try_enqueue</code>，单块</td>
+            <td>4095</td>
+            <td>20.27 ns</td>
+            <td>11.49–29.25</td>
+            <td>49 M/s</td>
+          </tr>
+          <tr>
+            <td>atomic_queue B2</td>
+            <td><code>try_push</code> / <code>try_pop</code></td>
+            <td>4096</td>
+            <td>84.46 ns</td>
+            <td>79.51–87.31</td>
+            <td>12 M/s</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">nil 那一行把 <code>int</code> 放进 <code>std::atomic&lt;int&gt;</code>，空槽是 <code>-1</code>，所以 <code>-1</code> 不能入队，<code>unique_ptr</code> 也不能。B2 是 demo 用的那个，任意可移动对象都能放，每个槽位多一次原子状态。ReaderWriterQueue 这次把块大小设成 8192，请求 4095，让它留在一块里。重测命令是 <code>./build/bench</code>。</p>
 
     <h2>每种队列实际调用的接口</h2>
     <div class="cards">
@@ -190,8 +258,8 @@ int value;
 while (!q.read(value)) {}</pre>
       </article>
       <article>
-        <h3>Boost.Lockfree</h3>
-        <p>头文件库，但实例化 <code>spsc_queue&lt;int, capacity&lt;1024&gt;&gt;</code> 会打开 516 个 Boost 头。仓库里没有放这份头，编译时用 <code>-DSPSC_BOOST_INCLUDE</code> 指过去。</p>
+        <h3>Boost.Lockfree 1.89</h3>
+        <p>头文件。<code>third_party/boost/include</code> 里是编译 demo 时打开的 380 个 Boost 头，外加一个短的 <code>predef.h</code>。<code>prefix.hpp</code> 只用它选 cache line；上游那个头还会带上 140 个平台探测。不链接 <code>libboost</code>。</p>
         <pre>boost::lockfree::spsc_queue&lt;
     int, boost::lockfree::capacity&lt;1024&gt;&gt; q;
 while (!q.push(i)) {}
@@ -204,7 +272,8 @@ while (!q.pop(value)) {}</pre>
     <pre>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++
 cmake --build build -j
 ctest --test-dir build --output-on-failure</pre>
-    <p class="note">Boost 那一个目标只在传入 <code>-DSPSC_BOOST_INCLUDE=/path/to/boost</code> 时出现。该目录下要有 <code>boost/lockfree/spsc_queue.hpp</code>。源码和许可证在仓库的 <code>src/</code> 与 <code>third_party/</code>。</p>
+    <pre>./build/bench</pre>
+    <p class="note">源码和许可证在 <code>src/</code> 与 <code>third_party/</code>。Boost 的许可证是 <code>third_party/boost/LICENSE_1_0.txt</code>。</p>
   </main>
 </body>
 </html>

@@ -1,7 +1,6 @@
-// boost::lockfree::spsc_queue. Header-only, but the header pulls in the rest
-// of the Boost include tree. capacity<1024> is the number of usable slots.
-// push() / pop() return false when full or empty. Built only when CMake is
-// given -DSPSC_BOOST_INCLUDE.
+// boost::lockfree::spsc_queue from Boost 1.89, header-only. The headers it
+// opens live under third_party/boost/include. capacity<1024> is the number of
+// usable slots. push() / pop() return false when full or empty.
 
 #include <boost/lockfree/spsc_queue.hpp>
 
