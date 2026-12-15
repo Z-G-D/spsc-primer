@@ -51,3 +51,14 @@ target_include_directories(bench SYSTEM PRIVATE
                            third_party/folly/include
                            third_party/boost/include)
 target_compile_definitions(bench PRIVATE FOLLY_NO_CONFIG)
+
+# rte_ring is not a header. Link the system DPDK when pkg-config can see it.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  pkg_check_modules(DPDK IMPORTED_TARGET libdpdk)
+endif()
+if(DPDK_FOUND)
+  target_compile_definitions(bench PRIVATE SPSC_HAVE_DPDK)
+  target_link_libraries(bench PRIVATE PkgConfig::DPDK)
+  target_compile_options(bench PRIVATE -Wno-volatile)
+endif()
