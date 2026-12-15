@@ -236,6 +236,74 @@
     </div>
     <p class="note">nil 那一行把 <code>int</code> 放进 <code>std::atomic&lt;int&gt;</code>，空槽是 <code>-1</code>，所以 <code>-1</code> 不能入队，<code>unique_ptr</code> 也不能。B2 是 demo 用的那个，任意可移动对象都能放，每个槽位多一次原子状态。ReaderWriterQueue 这次把块大小设成 8192，请求 4095，让它留在一块里。DPDK 用 <code>RING_F_SP_ENQ | RING_F_SC_DEQ | RING_F_EXACT_SZ</code>，元素是 4 字节的 <code>uint32</code>，链接的是系统里的 libdpdk 23.11.7，没有放进 <code>third_party</code>。机器上装了 <code>libdpdk-dev</code> 时，<code>./build/bench</code> 会把这两行一起打出来。</p>
 
+    <h2>换成 400 字节和 1400 字节</h2>
+    <p>槽里放一个可平凡拷贝的结构体，消费者把结构体的每一条 cache line 都读过。100 万个元素，容量 4096，5 次取中位数，还是那两个钉死的核。<code>GB/s</code> 按结构体大小除以每元素耗时，结构体只算一次。nil 那条快路径放不下这种大小，<code>std::atomic</code> 对 400 字节不是 lock-free。</p>
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>实现</th>
+            <th>400 字节</th>
+            <th>带宽</th>
+            <th>1400 字节</th>
+            <th>带宽</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>ReaderWriterQueue</td>
+            <td>30.4 ns</td>
+            <td>13.2 GB/s</td>
+            <td>66.7 ns</td>
+            <td>21.0 GB/s</td>
+          </tr>
+          <tr>
+            <td>rigtorp</td>
+            <td>31.1 ns</td>
+            <td>12.9 GB/s</td>
+            <td>64.1 ns</td>
+            <td>21.8 GB/s</td>
+          </tr>
+          <tr>
+            <td>folly</td>
+            <td>33.1 ns</td>
+            <td>12.1 GB/s</td>
+            <td>68.7 ns</td>
+            <td>20.4 GB/s</td>
+          </tr>
+          <tr>
+            <td>DPDK burst 32</td>
+            <td>42.2 ns</td>
+            <td>9.5 GB/s</td>
+            <td>130.4 ns</td>
+            <td>10.7 GB/s</td>
+          </tr>
+          <tr>
+            <td>Boost spsc_queue</td>
+            <td>100.5 ns</td>
+            <td>4.0 GB/s</td>
+            <td>149.1 ns</td>
+            <td>9.4 GB/s</td>
+          </tr>
+          <tr>
+            <td>atomic_queue B2</td>
+            <td>174.9 ns</td>
+            <td>2.3 GB/s</td>
+            <td>187.5 ns</td>
+            <td>7.5 GB/s</td>
+          </tr>
+          <tr>
+            <td>DPDK 单次</td>
+            <td>238.4 ns</td>
+            <td>1.7 GB/s</td>
+            <td>202.2 ns</td>
+            <td>6.9 GB/s</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">rigtorp 的消费者直接读槽里的结构体，只拷进去一次。其余几个还要再拷到消费者自己的栈上，耗时却和 rigtorp 挤在一起，时间花在把这些 cache line 送到另一个核。Boost 每次入队出队都重新读对方的索引，所以 400 字节时还剩 100 纳秒。B2 为了状态字节把下标打散，结构体不再顺着内存排。DPDK 单次按 4 字节往环里搬，1400 字节也是 202 纳秒；凑成 32 个再搬，400 字节降到 42 纳秒，1400 字节降到 130 纳秒。重测命令是 <code>./build/bench_blob</code>。DPDK 两行是同一套条件另测的，<code>bench_blob</code> 本身不链接 libdpdk。</p>
+
     <h2>每种队列实际调用的接口</h2>
     <div class="cards">
       <article>

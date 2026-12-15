@@ -26,3 +26,5 @@ ctest --test-dir build --output-on-failure
 Each demo prints one line and returns 0 when the checks pass. `bench` is not a test. It pins a producer and a consumer, moves 20 million `int`s through a queue of about 4096 slots, repeats that 9 times, and prints the median time per item and the resulting millions of items per second.
 
 When `pkg-config` finds `libdpdk`, the same binary also times DPDK 23.11 `rte_ring` in single-element mode and in bursts of 32 `uint32`s (`RING_F_SP_ENQ | RING_F_SC_DEQ | RING_F_EXACT_SZ`). That library is not vendored.
+
+`./build/bench_blob` repeats the run with a 400-byte struct and a 1400-byte struct, one million of each. It does not link DPDK. The consumer reads every cache line of the struct.

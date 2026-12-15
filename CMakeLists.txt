@@ -41,24 +41,41 @@ target_compile_definitions(demo_folly PRIVATE FOLLY_NO_CONFIG)
 spsc_demo(demo_boost)
 target_include_directories(demo_boost SYSTEM PRIVATE third_party/boost/include)
 
-add_executable(bench src/bench.cpp)
-target_compile_options(bench PRIVATE -Wall -Wextra -Werror)
-target_link_libraries(bench PRIVATE Threads::Threads)
-target_include_directories(bench SYSTEM PRIVATE
-                           third_party/rigtorp/include
-                           third_party/readerwriterqueue
-                           third_party/atomic_queue/include
-                           third_party/folly/include
-                           third_party/boost/include)
-target_compile_definitions(bench PRIVATE FOLLY_NO_CONFIG)
-
 # rte_ring is not a header. Link the system DPDK when pkg-config can see it.
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
   pkg_check_modules(DPDK IMPORTED_TARGET libdpdk)
 endif()
-if(DPDK_FOUND)
-  target_compile_definitions(bench PRIVATE SPSC_HAVE_DPDK)
-  target_link_libraries(bench PRIVATE PkgConfig::DPDK)
-  target_compile_options(bench PRIVATE -Wno-volatile)
-endif()
+
+function(spsc_bench name)
+  add_executable(${name} src/${name}.cpp)
+  target_compile_options(${name} PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(${name} PRIVATE Threads::Threads)
+  target_include_directories(${name} SYSTEM PRIVATE
+                             third_party/rigtorp/include
+                             third_party/readerwriterqueue
+                             third_party/atomic_queue/include
+                             third_party/folly/include
+                             third_party/boost/include)
+  target_compile_definitions(${name} PRIVATE FOLLY_NO_CONFIG)
+  if(DPDK_FOUND)
+    target_compile_definitions(${name} PRIVATE SPSC_HAVE_DPDK)
+    target_link_libraries(${name} PRIVATE PkgConfig::DPDK)
+    target_compile_options(${name} PRIVATE -Wno-volatile)
+  endif()
+endfunction()
+
+spsc_bench(bench)
+
+# Kept off the DPDK compile flags. Those flags include rte_config.h into every
+# line of the file and change the code the compiler emits for the other queues.
+add_executable(bench_blob src/bench_blob.cpp)
+target_compile_options(bench_blob PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(bench_blob PRIVATE Threads::Threads)
+target_include_directories(bench_blob SYSTEM PRIVATE
+                           third_party/rigtorp/include
+                           third_party/readerwriterqueue
+                           third_party/atomic_queue/include
+                           third_party/folly/include
+                           third_party/boost/include)
+target_compile_definitions(bench_blob PRIVATE FOLLY_NO_CONFIG)
